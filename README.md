@@ -101,9 +101,39 @@ A base fiscal. Migration:
 | `segmento` | `text` | Segmento de ST do RICMS/AC. `null` = sem ST |
 | `mva` | `numeric(6,2)` | MVA de referência do segmento |
 | `monofasico` | `text` | Categoria monofásica de PIS/COFINS. `null` = não é |
+| `st_condicional` | `boolean` | A ST depende da descrição do produto, não só da NCM |
+| `st_condicao` | `text` | Em que caso a ST realmente se aplica |
+| `beneficio` | `text` | Benefício de ICMS aplicável, quando houver |
+| `beneficio_base_legal` | `text` | A norma que concede o benefício |
 
 10.687 registros, dos quais 2.052 com segmento e MVA, e 550 monofásicos. Índices parciais
 em `segmento` e `monofasico`.
+
+#### ST condicional: o binômio NCM + descrição
+
+As quatro últimas colunas vieram da migration
+[`20261214041329`](supabase/migrations/20261214041329_st_condicional_e_beneficios_de_insumo_agropecuario.sql)
+e corrigem um erro conceitual da base original.
+
+A ST **não decorre só da NCM**. O Convênio ICMS 142/2018 exige que a mercadoria case com a
+NCM **e** com a descrição do item. A base marcava posições inteiras com um segmento, então
+a ferramenta afirmava "tem ST" para produtos fora do recorte:
+
+| Posição | O que a base dizia | O recorte real |
+| --- | --- | --- |
+| `3808` | 71 NCMs no segmento "Tintas" | Só alcança embalagem de **uso domissanitário**. 60 NCMs viraram condicionais |
+| `2309` | 9 NCMs em "Rações pet" | O CEST 22.001.00 é **"ração tipo pet para animais domésticos"**. 8 NCMs viraram condicionais |
+
+Quando `st_condicional` é verdadeiro, a tela mostra a etiqueta **"ST condicionada"** em vez
+de "ST no Acre", e abre um aviso explicando o recorte. Os mesmos NCMs receberam o benefício
+do Convênio ICMS 100/97 (insumos agropecuários), internalizado no Acre pelo Decreto
+921/1998, art. 2º — condicionado a registro no MAPA com o número na nota, e sujeito, para
+empresa do Simples, ao art. 18 § 20 da LC 123/2006.
+
+> **Ao acrescentar colunas à `public.ncm`, inclua-as na função
+> `recalcular_versao_ncm()`.** A versão é o md5 do conteúdo e é ela que invalida o cache
+> dos navegadores; uma coluna fora do cálculo significa alteração que nunca chega a quem já
+> sincronizou.
 
 RLS habilitado, com uma única policy de `select` para a role `authenticated`, condicionada
 a `private.usuario_liberado()` — ou seja, **estar autenticado não basta: a conta precisa

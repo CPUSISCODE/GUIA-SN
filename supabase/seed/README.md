@@ -74,3 +74,50 @@ versão muda, todo navegador descarta o cache e ressincroniza no próximo acesso
 2. Faça o commit e envie para a `main`.
 3. Rode o bloco SQL acima, apontando para a `main`.
 4. Confira: `select total, versao from public.ncm_versao;`
+
+## Ressalvas de ST e benefícios (`ressalvas`)
+
+Desde a migration `20261214041329`, o arquivo tem um bloco `ressalvas`, indexado por
+NCM, com os campos que a tabela `public.ncm` ganhou:
+
+```json
+"ressalvas": {
+  "23099020": {
+    "st_condicional": true,
+    "st_condicao": "Só há ST quando o produto for ração tipo \"pet\"...",
+    "beneficio": "Isento de ICMS nas operações internas no Acre...",
+    "beneficio_base_legal": "Convênio ICMS 100/97, cláusula primeira, III e VI..."
+  }
+}
+```
+
+### Por que isso existe
+
+A ST não decorre só da NCM. O **Convênio ICMS 142/2018** exige o **binômio NCM +
+descrição**: a mercadoria só entra na ST quando os dois batem. A base original marcava
+posições inteiras com um único segmento, o que fazia a ferramenta afirmar ST para
+produtos que a descrição do CEST não alcança.
+
+Dois casos corrigidos:
+
+| Posição | O que a base dizia | O recorte real |
+| --- | --- | --- |
+| `3808` | Todos os 71 NCMs no segmento "Tintas" | O segmento só alcança **embalagem de uso domissanitário**. Defensivo agrícola fica fora — 60 NCMs viraram condicionais |
+| `2309` | Todos os 9 NCMs em "Rações pet" | O CEST 22.001.00 é **"Ração tipo pet para animais domésticos"**. Suplemento mineral para rebanho fica fora — 8 NCMs viraram condicionais |
+
+Os mesmos NCMs ganharam o benefício do **Convênio ICMS 100/97** (insumos agropecuários),
+internalizado no Acre pelo Decreto 921/1998, art. 2º.
+
+> O benefício é condicionado: o produto precisa ter **registro no MAPA** e o **número do
+> registro precisa constar no documento fiscal**. E, para empresa do Simples Nacional,
+> reduzir a parcela de ICMS no DAS ainda depende de o benefício estadual alcançar o
+> Simples (LC 123/2006, art. 18, § 20).
+
+### Ao recarregar a base
+
+O bloco `rows` continua sendo a fonte dos campos básicos. As `ressalvas` são aplicadas
+por `update` depois da carga — veja a migration `20261214041329` para o SQL exato.
+
+O trigger `ncm_versao_sync` **inclui as colunas novas no md5**. Se você adicionar outras
+colunas à `public.ncm`, acrescente-as também à função `recalcular_versao_ncm()`: do
+contrário a versão não muda, e quem já sincronizou continua com o cache antigo.
